@@ -61,8 +61,12 @@ const dict=()=>{if(!SR)return null;let r,fin=()=>{},st=()=>{};return{onPartial()
 window.claude={use:async n=>n=='sample'?sample:n=='dictation'?dict():null}})()}
 </script>
  <script src="supabase-config.js"></script>
- <script>
-console.log("Supabase:", window.supabase);
-console.log("Client:", window.supabaseClient);
- </script>
+ <div id="cv-supabase-check" style="padding:12px;background:#222;color:white;border-radius:8px;">
+Checking Supabase...
+</div>
+<script>
+document.getElementById("cv-supabase-check").textContent =
+  "Supabase library: " + (window.supabase ? "Loaded" : "NOT LOADED") +
+  " | Client: " + (window.supabaseClient ? "Initialized" : "NOT INITIALIZED");
+</script>
 <script src="app.js?v=3" onerror="fail('Could not load app.js. Upload public/app.js together with index.html.')"></script></body></html>
