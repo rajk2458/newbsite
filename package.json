@@ -4,11 +4,13 @@
   "description": "CodeVault: personal coding knowledge hub with AI mentor and memory",
   "private": true,
   "engines": { "node": ">=18" },
-  "scripts": {
-    "build": "node build.js",
-    "start": "node scripts/dev-server.js",
-    "dev": "node scripts/dev-server.js"
-  },
+  
+"scripts": {
+  "build": "node build.js",
+  "start": "node dev-server.js",
+  "dev": "node dev-server.js"
+},
+  
   "dependencies": {},
   "devDependencies": {}
 }
