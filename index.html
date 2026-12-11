@@ -64,9 +64,5 @@ window.claude={use:async n=>n=='sample'?sample:n=='dictation'?dict():null}})()}
  <div id="cv-supabase-check" style="padding:12px;background:#222;color:white;border-radius:8px;">
 Checking Supabase...
 </div>
-<script>
-document.getElementById("cv-supabase-check").textContent =
-  "Supabase library: " + (window.supabase ? "Loaded" : "NOT LOADED") +
-  " | Client: " + (window.supabaseClient ? "Initialized" : "NOT INITIALIZED");
-</script>
+
 <script src="app.js?v=3" onerror="fail('Could not load app.js. Upload public/app.js together with index.html.')"></script></body></html>
