@@ -4,65 +4,38 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6),lt=d
 (()=>{let t;try{t=localStorage.getItem('cv-theme')}catch{}document.documentElement.dataset.theme=t||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light')})();
 const setTheme=t=>{if(t=='toggle')t=document.documentElement.dataset.theme=='dark'?'light':'dark';document.documentElement.dataset.theme=t;try{localStorage.setItem('cv-theme',t)}catch{}};
 let idb,db,view='dash',sel='',q={};
-
-let cvUser=null;
-let cvSyncTimer=null;
-let cvSyncBusy=false;
-let cvSyncAgain=false;
-let cvCloudReady=false;
-
+let cvUser=null,cvSyncTimer=null,cvSyncBusy=false,cvSyncAgain=false,cvCloudReady=false;
 const cvClient=()=>window.supabaseClient;
 const cvUserKey=()=>cvUser?.id||'guest';
-const open=()=>new Promise((r,j)=>{const w=setTimeout(()=>j(new Error('IndexedDB timed out')),4000);const o=indexedDB.open('codevault',1);o.onupgradeneeded=()=>o.result.createObjectStore('d');o.onsuccess=()=>{clearTimeout(w);r(o.result)};o.onerror=()=>{clearTimeout(w);j(o.error)};o.onblocked=()=>{clearTimeout(w);j(new Error('IndexedDB blocked'))}});
+
+const open=()=>new Promise((r,j)=>{const w=setTimeout(()=>j(new Error('IndexedDB timed out')),4000);const o=indexedDB.open('codevault-'+cvUserKey(),1);o.onupgradeneeded=()=>o.result.createObjectStore('d');o.onsuccess=()=>{clearTimeout(w);r(o.result)};o.onerror=()=>{clearTimeout(w);j(o.error)};o.onblocked=()=>{clearTimeout(w);j(new Error('IndexedDB blocked'))}});
 const tx=(m,f)=>new Promise((r,j)=>{const t=idb.transaction('d',m),q=f(t.objectStore('d'));t.oncomplete=()=>r(q&&q.result);t.onerror=()=>j(t.error)});
 const get=k=>tx('readonly',s=>s.get(k)),put=(k,v)=>tx('readwrite',s=>s.put(v,k)),del=k=>tx('readwrite',s=>s.delete(k));
 const save=()=>{
- if(!idb){
-  try{localStorage.setItem('cv-fallback-'+cvUserKey(),JSON.stringify(db))}
-  catch{toast('Storage unavailable')}
- }else{
-  try{put('db',db).catch(()=>toast('Could not save locally'))}
-  catch{toast('Could not save locally')}
- }
+ if(!idb){try{localStorage.setItem('cv-fallback-'+cvUserKey(),JSON.stringify(db))}catch{toast('Storage unavailable: changes will be lost on reload')}}
+ else{try{put('db',db).catch(()=>toast('Could not save locally'))}catch{toast('Could not save locally')}}
  if(cvCloudReady)queueCloudSave();
 };
-
 function queueCloudSave(){
  clearTimeout(cvSyncTimer);
  cvSyncTimer=setTimeout(syncCloud,1200);
 }
-
 async function syncCloud(){
  if(!cvCloudReady||!cvUser||!cvClient())return;
  if(cvSyncBusy){cvSyncAgain=true;return}
  cvSyncBusy=true;
  try{
-  const payload={
-   user_id:cvUser.id,
-   data:db,
-   updated_at:new Date().toISOString()
-  };
-  const {error}=await cvClient()
-   .from('user_vaults')
-   .upsert(payload,{onConflict:'user_id'});
+  const payload={user_id:cvUser.id,data:db,updated_at:new Date().toISOString()};
+  const {error}=await cvClient().from('user_vaults').upsert(payload,{onConflict:'user_id'});
   if(error)throw error;
   setSyncStatus('Cloud synced');
- }catch(e){
-  console.error('Cloud sync error:',e);
-  setSyncStatus('Sync failed — saved locally');
- }finally{
-  cvSyncBusy=false;
-  if(cvSyncAgain){
-   cvSyncAgain=false;
-   queueCloudSave();
-  }
- }
+ }catch(e){console.error('CodeVault cloud sync:',e);setSyncStatus('Sync failed — your changes are saved on this device');}
+ finally{cvSyncBusy=false;if(cvSyncAgain){cvSyncAgain=false;queueCloudSave()}}
 }
-
-function setSyncStatus(message){
+function setSyncStatus(msg){
  const el=document.getElementById('cv-sync-status');
- if(el)el.textContent=message;
-} 
+ if(el)el.textContent=msg;
+}
 const U={};async function url(id){if(!U[id]){let b;try{b=await get('b:'+id)}catch{}U[id]=b?URL.createObjectURL(b):''}return U[id]}
 const hyd=()=>document.querySelectorAll('img[data-b]:not([src])').forEach(async i=>{const u=await url(i.dataset.b);if(u)i.src=u});
 const toast=m=>{document.querySelector('.toast')?.remove();const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.append(t);setTimeout(()=>t.remove(),2400)};
@@ -161,7 +134,7 @@ const srHTML=()=>{const s=Q('g'),w=(s.s||'').toLowerCase();if(!w)return '<div cl
  return r.length?`<p class="mu">${r.length} result(s)</p><div style="display:grid;gap:8px">${r.join('')}</div>`:'<div class="emp">No results.</div>'};
 const srchV=()=>{const s=Q('g');return `<div class="hd"><h1>Global Search</h1></div><div class="ctl"><input autofocus placeholder="Search everything…" value="${h(s.s||'')}" data-q="g:s"><select data-q="g:t"><option value="">All types</option>${Object.keys(E).map(k=>`<option value="${k}" ${s.t==k?'selected':''}>${E[k].n}</option>`).join('')}</select></div><div id="sr">${srHTML()}</div>`};
 const setV=()=>{const p=db.profile,th=document.documentElement.dataset.theme;return `<div class="hd"><h1>Settings</h1></div><div class="two"><div class="c"><h3>Profile</h3><br><div style="display:flex;gap:14px;align-items:center;margin-bottom:14px">${avatar(72)}<div><label class="b g sm" style="display:inline-block;cursor:pointer">Upload photo<input id="pp" type="file" accept="image/*" hidden></label> ${p.photo?'<button class="b g sm" data-a="rmph">Remove</button>':''}</div></div>${[['name','Name'],['college','College'],['prog','Program']].map(([k,l])=>`<label class="fl"><span>${l}</span><input id="p_${k}" value="${h(p[k])}"></label>`).join('')}<button class="b" data-a="pf">Save profile</button><h3 style="margin-top:22px">Theme</h3><br><button class="b ${th=='light'?'':'g'}" data-a="theme" data-v="light">☀ Light</button> <button class="b ${th=='dark'?'':'g'}" data-a="theme" data-v="dark">☾ Dark</button><p class="mu">Your theme choice is remembered on this device.</p></div>
- <div class="c"><h3>Data & backup</h3><p class="mu">Everything is stored in this browser (IndexedDB), including image files. Export copies your text data as JSON (images are not included).</p><textarea id="ex" rows="5" readonly>${h(JSON.stringify(db))}</textarea><div class="ft" style="justify-content:flex-start"><button class="b g" data-a="exp">Copy export</button></div><label class="fl"><span>Restore from exported JSON</span><textarea id="im" rows="3"></textarea></label><button class="b g" data-a="imp">Import (replaces data)</button><h3 style="margin-top:22px">Danger zone</h3><br><button class="b r" data-a="wipe">Erase all data</button></div></div>`};
+ <div class="c"><h3>Data & backup</h3><p class="mu">Your text and app data sync to your signed-in account in Supabase. Image files are currently stored on this device and do not sync yet. Export copies your text data as JSON (images are not included).</p><textarea id="ex" rows="5" readonly>${h(JSON.stringify(db))}</textarea><div class="ft" style="justify-content:flex-start"><button class="b g" data-a="exp">Copy export</button></div><label class="fl"><span>Restore from exported JSON</span><textarea id="im" rows="3"></textarea></label><button class="b g" data-a="imp">Import (replaces data)</button><h3 style="margin-top:22px">Danger zone</h3><br><button class="b r" data-a="wipe">Erase all data</button></div></div>`};
 function progHTML(){const t=today(),D=[...Array(14)].map((_,i)=>{const d=addDays(t,i-13);return{d,t:db.task.filter(x=>x.doneAt==d).length,c:db.code.filter(x=>lt(new Date(x.at))==d).length,p:db.problem.filter(x=>x.solved&&x.date==d).length}}),td=D[13],s=k=>D.reduce((a,x)=>a+x[k],0);
  const ch=(l,k,col)=>{const mx=Math.max(1,...D.map(x=>x[k]));return `<div class="c" style="padding:10px;min-width:0"><div class="mu" style="font-size:11px">${l}</div><b style="font-size:20px">${td[k]}</b><span class="mu" style="font-size:10px"> today</span><div style="display:flex;align-items:flex-end;gap:2px;height:56px;margin-top:6px">${D.map(x=>`<div style="flex:1;height:${x[k]?Math.max(x[k]/mx*100,12):5}%;background:${x[k]?col:'var(--bd)'};border-radius:2px" title="${x.d}: ${x[k]}"></div>`).join('')}</div><div class="mu" style="font-size:10px;margin-top:4px">${s(k)} in 14 days</div></div>`};
  return `<p class="mu" style="margin:0 0 8px">${td.c?`✅ You wrote ${td.c} code snippet${td.c>1?'s':''} today.`:'No code written today yet.'}</p><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:16px">${ch('Tasks done','t','var(--ac)')}${ch('Code written','c','#2f9e6f')}${ch('Problems solved','p','#d98a00')}</div>`}
@@ -183,7 +156,7 @@ function buildCtx(c,m){const q=vec(m),now=Date.now(),rec=/earlier|before|last ti
  past=db.chat.filter(k=>k.id!=c.id).flatMap(k=>k.msgs.map(g=>({k,g,at:g.at,t:g.t}))),pm=rk(past,x=>x.t,3,.15),
  code=rk(db.code,x=>`${x.title} ${x.topic} ${(x.tags||[]).join(' ')} ${x.desc} ${x.code}`,2,.12),nts=rk(db.note,x=>`${x.title} ${x.topic} ${x.body} ${x.take}`,2,.12),tn=tone(m);
  const recent=c.msgs.slice(c.si||0,-1).slice(-8).map(g=>`${g.r=='u'?'Student':'Companion'}: ${g.t.slice(0,800)}`).join('\n');
- const prompt=`You are CodeVault Companion, a personal coding mentor for ${db.profile.name}, a college student at ${db.profile.college}. Keep one consistent personality: warm, expressive wording, but you are an AI and never claim human feelings or experiences. Current tone: ${tn} (${TONES[tn]}). Vary your phrasing naturally and avoid stock openers.\nRules: use the memories and saved material below only when relevant and mention them naturally. If asked about something that is not listed below, say you have no record of it. Never invent past chats, memories or progress. Explain concepts using what the student already knows and where they struggle. Be focused; put code in fenced blocks.\nSTUDENT PROFILE: ${db.aware===false?'not shared':prof()}\nMEMORIES:\n${mem.map(x=>`- [${x.cat}, ${x.when}] ${x.text}`).join('\n')||'none'}\nPAST CHAT EXCERPTS:\n${pm.map(o=>`- (${new Date(o.g.at).toLocaleDateString()}, chat "${o.k.title}") ${o.g.t.slice(0,300)}`).join('\n')||'none'}\nSAVED CODE AND NOTES:\n${[...code.map(x=>`- code "${x.title}" (${x.lang}):\n${(x.code||'').slice(0,500)}`),...nts.map(x=>`- note "${x.title}" [${x.status}]: ${(x.body||x.take||'').slice(0,300)}`)].join('\n')||'none'}\nSUMMARY OF EARLIER PART OF THIS CHAT: ${c.sum||'none'}\nRECENT MESSAGES:\n${recent||'none'}\nStudent: ${m}\nCompanion:`;
+ const prompt=`You are CodeVault Companion, a personal coding mentor for ${db.profile.name}, a college student at ${db.profile.college}. Keep one consistent personality: warm, expressive wording, but you are an AI and never claim human feelings or experiences. Current tone: ${tn} (${TONES[tn]}). Vary your phrasing naturally and avoid stock openers.\nRules: use the memories and saved material below only when relevant and mention them naturally. If asked about something that is not listed below, say you have no record of it. Never invent past chats, memories or progress. Explain concepts using what the student already knows and where they struggle. Be focused; put code in fenced blocks.\nSTUDENT PROFILE: ${db.aware===false?'not shared':prof()}MEMORIES:\n${mem.map(x=>`- [${x.cat}, ${x.when}] ${x.text}`).join('\n')||'none'}PAST CHAT EXCERPTS:\n${pm.map(o=>`- (${new Date(o.g.at).toLocaleDateString()}, chat "${o.k.title}") ${o.g.t.slice(0,300)}`).join('\n')||'none'}SAVED CODE AND NOTES:\n${[...code.map(x=>`- code "${x.title}" (${x.lang}):\n${(x.code||'').slice(0,500)}`),...nts.map(x=>`- note "${x.title}" [${x.status}]: ${(x.body||x.take||'').slice(0,300)}`)].join('\n')||'none'}SUMMARY OF EARLIER PART OF THIS CHAT: ${c.sum||'none'}RECENT MESSAGES:\n${recent||'none'}Student: ${m}Companion:`;
  return{prompt,tn,mem,ids:mem.map(x=>x.id)}}
 async function send(txt){if(busy)return;const m=(typeof txt=='string'?txt:($('#ci')?.value||'')).trim();if(!m)return toast('Type a message first');if(m.length>2000)return toast('Message too long (max 2000 characters)');const n=Date.now();sent=sent.filter(x=>n-x<6e4);if(sent.length>=15)return toast('Slow down: max 15 messages per minute');sent.push(n);
  let c=db.chat.find(x=>x.id==cur);if(!c){c={id:uid(),title:m.slice(0,40),at:n,msgs:[],si:0,sum:''};db.chat.push(c);cur=c.id}
@@ -191,11 +164,11 @@ async function send(txt){if(busy)return;const m=(typeof txt=='string'?txt:($('#c
  try{const sm=await claude.use('sample');if(!sm)throw{code:'unavailable'};ctx=buildCtx(c,m);out=(await sm(ctx.prompt,{cache:false,onText:({text})=>{const l=$('#live');if(l)l.textContent=text}})).text}
  catch(e){toast(e.code=='rate_limited'?'The AI is busy. Try again shortly.':e.code=='not_granted'||e.code=='unavailable'?'AI permission is needed to use the companion.':'The AI could not answer. Please try again.')}
  if(out)c.msgs.push({r:'a',t:out,at:Date.now(),tone:ctx.tn,mem:ctx.ids});busy=0;save();render();if(out&&mode=='voice')speak(out);if(out){if(db.aware!==false)await learn(c,m,out,ctx);await compact(c)}}
-async function learn(c,m,a,ctx){try{const sm=await claude.use('sample');const r=await sm.json(`You maintain a student's long-term memory. Return JSON {"ops":[{"op":"add"|"update","id":"existing id when updating","cat":"personal|knowledge|conversation|progress","text":"compact memory under 200 chars"}]}. Only keep durable facts the STUDENT stated or clearly showed (goals, languages being learned, struggles, completed topics, unfinished projects, preferences) or a one-line summary of a substantial programming explanation. Ignore small talk. Never invent. If a fact changes or contradicts an existing memory, use update with its id. Max 3 ops; {"ops":[]} if nothing matters.\nExisting related memories:\n${ctx.mem.map(x=>`[${x.id}] (${x.cat}) ${x.text}`).join('\n')||'none'}\nStudent: ${m}\nAssistant: ${a.slice(0,1500)}`,{cache:false});apply(r?.ops||[],c)}catch{}}
+async function learn(c,m,a,ctx){try{const sm=await claude.use('sample');const r=await sm.json(`You maintain a student's long-term memory. Return JSON {"ops":[{"op":"add"|"update","id":"existing id when updating","cat":"personal|knowledge|conversation|progress","text":"compact memory under 200 chars"}]}. Only keep durable facts the STUDENT stated or clearly showed (goals, languages being learned, struggles, completed topics, unfinished projects, preferences) or a one-line summary of a substantial programming explanation. Ignore small talk. Never invent. If a fact changes or contradicts an existing memory, use update with its id. Max 3 ops; {"ops":[]} if nothing matters.\nExisting related memories:\n${ctx.mem.map(x=>`[${x.id}] (${x.cat}) ${x.text}`).join('\n')||'none'}Student: ${m}Assistant: ${a.slice(0,1500)}`,{cache:false});apply(r?.ops||[],c)}catch{}}
 function apply(ops,c){let n=0;if(!Array.isArray(ops))return;for(const o of ops.slice(0,3)){const cat=CATS[o?.cat],t=String(o?.text||'').trim().slice(0,300);if(!cat||t.length<8)continue;let ex=o.op=='update'?db.mem.find(x=>x.id==o.id):null;if(!ex){const v=vec(t);ex=db.mem.find(x=>sim(vec(x.text),v)>.8)}
  if(ex){if(ex.text==t)continue;Object.assign(ex,{text:t,cat,at:Date.now(),when:today(),src:c.title})}else db.mem.push({id:uid(),text:t,cat,tags:[],src:c.title,when:today(),at:Date.now()});n++}
  if(n){save();toast('Memory updated');if(view=='mem')render()}}
-async function compact(c){const n=c.msgs.length;if(n-(c.si||0)<=16)return;const old=c.msgs.slice(c.si||0,n-8).map(g=>`${g.r=='u'?'Student':'Companion'}: ${g.t.slice(0,600)}`).join('\n');try{const sm=await claude.use('sample');c.sum=(await sm(`Update this running summary of a coding-mentoring chat in under 150 words. Keep facts, decisions, code topics and open questions.\nPrevious summary: ${c.sum||'none'}\nNew messages:\n${old}`,{cache:false})).text;c.si=n-8;save()}catch{}}
+async function compact(c){const n=c.msgs.length;if(n-(c.si||0)<=16)return;const old=c.msgs.slice(c.si||0,n-8).map(g=>`${g.r=='u'?'Student':'Companion'}: ${g.t.slice(0,600)}`).join('\n');try{const sm=await claude.use('sample');c.sum=(await sm(`Update this running summary of a coding-mentoring chat in under 150 words. Keep facts, decisions, code topics and open questions.\nPrevious summary: ${c.sum||'none'}New messages:\n${old}`,{cache:false})).text;c.si=n-8;save()}catch{}}
 const fmt=t=>t.split('```').map((p,i)=>{if(i%2){const l=(p.match(/^(\w*)\n/)||[])[1];return `<div class="cb"><pre>${hl(p.replace(/^\w*\n/,''),/^py/i.test(l||'')?'Python':'C')}</pre></div>`}return `<span style="white-space:pre-wrap">${h(p)}</span>`}).join('');
 const chatList=()=>{const s=(Q('c').s||'').toLowerCase();return [...db.chat].sort((a,b)=>b.at-a.at).filter(x=>!s||txt(x).includes(s)).map(x=>`<div class="tr ${x.id==cur?'on':''}" data-a="openchat" data-id="${x.id}"><span>${h(x.title)}<br><small class="mu">${new Date(x.at).toLocaleDateString()}</small></span><button class="ib" data-a="delchat" data-id="${x.id}">×</button></div>`).join('')||'<p class="mu">No conversations yet.</p>'};
 const STX={idle:'Tap to listen',listening:'Listening… tap to send',thinking:'Thinking…',speaking:'Speaking… tap to interrupt'},stv=()=>busy?'thinking':vs,TK=[...Array(60)].map((_,i)=>`<line x1="100" y1="3" x2="100" y2="${i%5?8:13}" transform="rotate(${i*6} 100 100)"/>`).join('');
@@ -226,6 +199,7 @@ document.addEventListener('click',async ev=>{const t=ev.target.closest('[data-a]
  else if(a=='deltopic'){ev.stopPropagation();const tp=d.v;ask(`Delete topic “${tp}” and its sub-topics? Notes and code keep their text but lose the link.`,()=>{db.topic=db.topic.filter(x=>{const p=P(x);return!(p==tp||p.startsWith(tp+' › '))});if(sel==tp||sel.startsWith(tp+' › '))sel='';commit()})}
  else if(a=='starter'){const mkT=(n,p)=>{const x={id:uid(),name:n,parent:p};db.topic.push(x);return x.id},r=mkT('Programming','');for(const[c,ss]of Object.entries(ST0)){const ci=mkT(c,r);ss.forEach(s=>mkT(s,ci))}commit()}
  else if(a=='theme'){setTheme(d.v);view=='set'?render():0}else if(a=='nav')$('#sb').classList.toggle('open');
+ else if(a=='signout'){if(!confirm('Sign out of CodeVault? Make sure your latest changes have synced.'))return;await syncCloud();await cvClient().auth.signOut();location.reload()}
  else if(a=='pf'){['name','college','prog'].forEach(f=>db.profile[f]=$('#p_'+f).value.trim()||db.profile[f]);toast('Profile saved');commit()}
  else if(a=='newchat'){closeM();cur='';render()}else if(a=='openchat'){closeM();cur=d.id;render()}else if(a=='mode'){mode=d.v;render()}else if(a=='aware'){db.aware=db.aware===false;save();render()}else if(a=='mute'){muted=!muted;if(muted)speechSynthesis.cancel();render()}else if(a=='gomem')location.hash='mem';else if(a=='end'){speechSynthesis.cancel();try{dic?.stop()}catch{}vs='idle';location.hash='dash'}else if(a=='setp'){db.persona=d.v;save();closeM();render()}
  else if(a=='tone')modal('<h3 style="margin-bottom:10px">Personality</h3>'+['auto',...Object.keys(TONES)].map(p=>`<div class="row" data-a="setp" data-v="${p}"><b>${db.persona==p?'✓ ':''}${p=='auto'?'Auto (match my mood)':p}</b><span class="mu">${p=='auto'?'':TONES[p]}</span></div>`).join('')+'<div class="ft"><button class="b g" data-a="cl">Close</button></div>');
@@ -236,10 +210,91 @@ document.addEventListener('click',async ev=>{const t=ev.target.closest('[data-a]
 document.addEventListener('input',e=>{const t=e.target;if(!t.dataset.q)return;const[k,f]=t.dataset.q.split(':');if(k=='persona'){db.persona=t.value;save();return}if(k=='chatsel'){cur=t.value;render();return}Q(k)[f]=t.value;if(k=='c'){$('#cl').innerHTML=chatList();return}if(k=='g'){$('#sr').innerHTML=srHTML()}else fillLst()});
 addEventListener('hashchange',()=>{view=location.hash.slice(1)||'dash';render()});
 addEventListener('keydown',e=>{if(e.key=='Escape'){closeM();document.querySelector('.fs')?.remove()}});
-(async()=>{let bad;try{idb=await open();db=await Promise.race([get('db'),new Promise((_,j)=>setTimeout(()=>j(new Error('read timed out')),4000))])}catch(e){bad=1;idb=null;try{db=JSON.parse(localStorage.getItem('cv-fallback')||'null')}catch{db=null}}
+async function startApp(){let bad;try{idb=await open();db=await Promise.race([get('db'),new Promise((_,j)=>setTimeout(()=>j(new Error('read timed out')),4000))])}catch(e){bad=1;idb=null;try{db=JSON.parse(localStorage.getItem('cv-fallback-'+cvUserKey())||'null')}catch{db=null}}
+ // If this is the first account on this browser, preserve the old pre-login vault.
+ if(!db&&!localStorage.getItem('cv-legacy-vault-migrated')){
+  try{
+   const legacy=await new Promise(resolve=>{
+    const req=indexedDB.open('codevault',1);
+    req.onupgradeneeded=()=>req.result.createObjectStore('d');
+    req.onsuccess=()=>{const old=req.result;if(!old.objectStoreNames.contains('d')){resolve(null);old.close();return}
+     const tx=old.transaction('d','readonly'),getReq=tx.objectStore('d').get('db');
+     getReq.onsuccess=()=>{resolve(getReq.result||null);old.close()};
+     getReq.onerror=()=>{resolve(null);old.close()};
+    };
+    req.onerror=()=>resolve(null);
+   });
+   if(legacy)db=legacy;
+  }catch{}
+ }
+ // The authenticated account's cloud row is authoritative when it exists.
+ try{
+  const {data,error}=await cvClient().from('user_vaults').select('data').eq('user_id',cvUser.id).maybeSingle();
+  if(error)throw error;
+  if(data?.data&&typeof data.data==='object')db=data.data;
+  else{
+   const initial={...DEF(),...(db||{})};
+   const {error:upErr}=await cvClient().from('user_vaults').upsert({user_id:cvUser.id,data:initial,updated_at:new Date().toISOString()},{onConflict:'user_id'});
+   if(upErr)throw upErr;
+   db=initial;
+   try{localStorage.setItem('cv-legacy-vault-migrated','1')}catch{}
+  }
+  cvCloudReady=true;
+ }catch(e){console.error('Cloud load failed:',e);toast('Cloud unavailable. Local data is still available on this device.');}
  db={...DEF(),...(db||{})};
  const SEED={'C':['Basics & Syntax','Data Types & Operators','Control Flow','Loops','Functions','Arrays','Strings','Pointers','Structures & Unions','Recursion','Dynamic Memory Allocation','File Handling','Preprocessor & Macros'],'C++':['Basics & I/O','Functions','Arrays','Strings','Pointers & References','Classes & Objects','Inheritance','Polymorphism','Templates','STL','File Handling','Exception Handling'],'Python':['Basics','Data Types','Lists, Tuples, Dicts & Sets','Functions','OOP','File Handling','Modules & Libraries','NumPy & Pandas','Exception Handling'],'Java':['Basics','OOP','Strings','Collections','Exception Handling','Multithreading','File I/O'],'JavaScript':['Basics','Functions','Arrays & Objects','DOM','Async & Promises','ES6+ Features'],'DSA':['Complexity Analysis','Arrays','Strings','Sorting','Searching','Linked Lists','Stacks','Queues','Recursion & Backtracking','Trees','Heaps','Graphs','Hashing','Dynamic Programming','Greedy'],'Mathematics':['Discrete Mathematics','Linear Algebra','Probability & Statistics','Calculus','Number Theory'],'Computer Science':['Operating Systems','DBMS','Computer Networks','Computer Architecture']};
  if(!db.seeded){let c=0;const mkT=(n,p)=>{const x={id:uid()+(c++),name:n,parent:p};db.topic.push(x);return x.id};for(const[s,ss]of Object.entries(SEED)){const have=db.topic.find(t=>!t.parent&&t.name==s),id=have?have.id:mkT(s,'');ss.forEach(n=>{if(!db.topic.some(t=>t.parent==id&&t.name==n))mkT(n,id)})}db.seeded=1;save()}
  view='dash';try{history.replaceState(null,'',location.pathname+location.search)}catch{}const p=db.profile;
- $('#app').innerHTML=`<aside class="side" id="sb"><div class="brand"><i>◆</i> CodeVault</div>${NAV.map(([v,l,i])=>`<a class="nv" data-v="${v}" href="#${v}"><span>${i}</span>${l}</a>`).join('')}<a class="nv" href="#" data-a="theme" data-v="toggle" onclick="return false"><span>◐</span>Toggle theme</a><div class="me" id="me"></div></aside><div class="top"><button class="ib" data-a="nav" style="font-size:20px">☰</button>◆ CodeVault</div><main id="mn"></main>`;
- render();if(bad)toast('Full browser storage is unavailable here: text data is kept, images are not')})();
+ $('#app').innerHTML=`<aside class="side" id="sb"><div class="brand"><i>◆</i> CodeVault</div>${NAV.map(([v,l,i])=>`<a class="nv" data-v="${v}" href="#${v}"><span>${i}</span>${l}</a>`).join('')}<a class="nv" href="#" data-a="theme" data-v="toggle" onclick="return false"><span>◐</span>Toggle theme</a><div class="me" id="me"></div></aside><div class="top"><button class="ib" data-a="nav" style="font-size:20px">☰</button>◆ CodeVault <span id="cv-sync-status" class="mu" style="margin-left:auto;font-size:11px">Cloud connected</span><button class="b g sm" data-a="signout">Sign out</button></div><main id="mn"></main>`;
+ render();setSyncStatus(cvCloudReady?'Cloud connected':'Local only — cloud connection needs attention');if(bad)toast('Full browser storage is unavailable here: text data is kept, images are not');
+ if(cvCloudReady)queueCloudSave();
+}
+
+function showAuth(message=''){
+ const root=document.getElementById('app');
+ root.innerHTML=`<div style="min-height:100vh;display:grid;place-items:center;padding:20px;background:var(--bg,#101820);color:var(--tx,#fff)">
+ <section style="width:min(430px,100%);padding:26px;border:1px solid var(--bd,#444);border-radius:18px;background:var(--card,#18232c)">
+ <div style="font-size:24px;font-weight:800;margin-bottom:6px">◆ CodeVault</div>
+ <p style="opacity:.75;margin:0 0 20px">Sign in to access your personal coding vault.</p>
+ <div id="cv-auth-message" role="status" style="color:#e5a84b;margin-bottom:12px">${h(message)}</div>
+ <form id="cv-auth-form">
+  <label class="fl"><span>Email</span><input id="cv-email" type="email" autocomplete="email" required placeholder="you@example.com"></label>
+  <label class="fl"><span>Password</span><input id="cv-password" type="password" autocomplete="current-password" minlength="6" required placeholder="At least 6 characters"></label>
+  <button class="b" id="cv-login" type="submit" style="width:100%;margin-top:12px">Log in</button>
+  <button class="b g" id="cv-signup" type="button" style="width:100%;margin-top:8px">Create account</button>
+ </form>
+ <p style="font-size:12px;opacity:.65;margin-top:16px">Use your email and password. Each account has its own private vault.</p>
+ </section></div>`;
+ const form=document.getElementById('cv-auth-form'),msg=document.getElementById('cv-auth-message');
+ const email=()=>document.getElementById('cv-email').value.trim(),password=()=>document.getElementById('cv-password').value;
+ async function run(kind){
+  msg.textContent='Please wait…';
+  const buttons=[...form.querySelectorAll('button')];buttons.forEach(b=>b.disabled=true);
+  try{
+   const c=cvClient();if(!c)throw new Error('Supabase client is not initialized. Check supabase-config.js.');
+   let result;
+   if(kind==='signup')result=await c.auth.signUp({email:email(),password:password()});
+   else result=await c.auth.signInWithPassword({email:email(),password:password()});
+   if(result.error)throw result.error;
+   if(kind==='signup'&&!result.data.session){
+    msg.textContent='Account created. Check your email and confirm your address, then return here to log in.';
+    return;
+   }
+   cvUser=result.data.user;cvCloudReady=false;await startApp();
+  }catch(e){msg.textContent=e?.message||'Authentication failed. Please try again.'}
+  finally{buttons.forEach(b=>b.disabled=false)}
+ }
+ form.addEventListener('submit',e=>{e.preventDefault();run('login')});
+ document.getElementById('cv-signup').addEventListener('click',()=>run('signup'));
+}
+async function bootCodeVault(){
+ const c=cvClient();
+ if(!c){showAuth('Supabase client is missing. Check the Supabase CDN and configuration scripts.');return}
+ try{
+  const {data,error}=await c.auth.getSession();if(error)throw error;
+  if(!data.session){showAuth();return}
+  cvUser=data.session.user;
+  await startApp();
+ }catch(e){showAuth(e?.message||'Could not check your sign-in session.')}
+}
+bootCodeVault();
