@@ -16,7 +16,53 @@ const cvUserKey=()=>cvUser?.id||'guest';
 const open=()=>new Promise((r,j)=>{const w=setTimeout(()=>j(new Error('IndexedDB timed out')),4000);const o=indexedDB.open('codevault',1);o.onupgradeneeded=()=>o.result.createObjectStore('d');o.onsuccess=()=>{clearTimeout(w);r(o.result)};o.onerror=()=>{clearTimeout(w);j(o.error)};o.onblocked=()=>{clearTimeout(w);j(new Error('IndexedDB blocked'))}});
 const tx=(m,f)=>new Promise((r,j)=>{const t=idb.transaction('d',m),q=f(t.objectStore('d'));t.oncomplete=()=>r(q&&q.result);t.onerror=()=>j(t.error)});
 const get=k=>tx('readonly',s=>s.get(k)),put=(k,v)=>tx('readwrite',s=>s.put(v,k)),del=k=>tx('readwrite',s=>s.delete(k));
-const save=()=>{if(!idb){try{localStorage.setItem('cv-fallback',JSON.stringify(db))}catch{toast('Storage unavailable: changes will be lost on reload')}return}try{return put('db',db).catch(()=>toast('Could not save'))}catch{toast('Could not save')}};
+const save=()=>{
+ if(!idb){
+  try{localStorage.setItem('cv-fallback-'+cvUserKey(),JSON.stringify(db))}
+  catch{toast('Storage unavailable')}
+ }else{
+  try{put('db',db).catch(()=>toast('Could not save locally'))}
+  catch{toast('Could not save locally')}
+ }
+ if(cvCloudReady)queueCloudSave();
+};
+
+function queueCloudSave(){
+ clearTimeout(cvSyncTimer);
+ cvSyncTimer=setTimeout(syncCloud,1200);
+}
+
+async function syncCloud(){
+ if(!cvCloudReady||!cvUser||!cvClient())return;
+ if(cvSyncBusy){cvSyncAgain=true;return}
+ cvSyncBusy=true;
+ try{
+  const payload={
+   user_id:cvUser.id,
+   data:db,
+   updated_at:new Date().toISOString()
+  };
+  const {error}=await cvClient()
+   .from('user_vaults')
+   .upsert(payload,{onConflict:'user_id'});
+  if(error)throw error;
+  setSyncStatus('Cloud synced');
+ }catch(e){
+  console.error('Cloud sync error:',e);
+  setSyncStatus('Sync failed — saved locally');
+ }finally{
+  cvSyncBusy=false;
+  if(cvSyncAgain){
+   cvSyncAgain=false;
+   queueCloudSave();
+  }
+ }
+}
+
+function setSyncStatus(message){
+ const el=document.getElementById('cv-sync-status');
+ if(el)el.textContent=message;
+} 
 const U={};async function url(id){if(!U[id]){let b;try{b=await get('b:'+id)}catch{}U[id]=b?URL.createObjectURL(b):''}return U[id]}
 const hyd=()=>document.querySelectorAll('img[data-b]:not([src])').forEach(async i=>{const u=await url(i.dataset.b);if(u)i.src=u});
 const toast=m=>{document.querySelector('.toast')?.remove();const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.append(t);setTimeout(()=>t.remove(),2400)};
