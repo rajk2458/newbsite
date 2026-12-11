@@ -6,7 +6,7 @@ const vm = require('vm');
 fs.mkdirSync('public', { recursive: true });
 fs.copyFileSync('index.html', 'public/index.html');
 fs.copyFileSync('app.js', 'public/app.js');
-
+fs.copyFileSync('supabase-config.js', 'public/supabase-config.js');
 // Verify frontend files
 const html = fs.readFileSync('public/index.html', 'utf8');
 
