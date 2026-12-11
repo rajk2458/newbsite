@@ -60,4 +60,5 @@ sample.limits=async()=>({images:false});
 const dict=()=>{if(!SR)return null;let r,fin=()=>{},st=()=>{};return{onPartial(){},onFinal:f=>{fin=f},onState:f=>{st=f},async start(){r=new SR();r.continuous=true;r.interimResults=false;r.lang='en-IN';r.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal)fin({text:e.results[i][0].transcript})};r.onstart=()=>st({state:'listening'});r.onend=()=>st({state:'idle'});r.onerror=e=>st({state:'idle',reason:e.error});r.start()},async stop(){if(r)r.stop()}}};
 window.claude={use:async n=>n=='sample'?sample:n=='dictation'?dict():null}})()}
 </script>
+ <script src="supabase-config.js"></script>
 <script src="app.js?v=3" onerror="fail('Could not load app.js. Upload public/app.js together with index.html.')"></script></body></html>
