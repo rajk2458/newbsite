@@ -61,4 +61,8 @@ const dict=()=>{if(!SR)return null;let r,fin=()=>{},st=()=>{};return{onPartial()
 window.claude={use:async n=>n=='sample'?sample:n=='dictation'?dict():null}})()}
 </script>
  <script src="supabase-config.js"></script>
+ <script>
+console.log("Supabase:", window.supabase);
+console.log("Client:", window.supabaseClient);
+ </script>
 <script src="app.js?v=3" onerror="fail('Could not load app.js. Upload public/app.js together with index.html.')"></script></body></html>
