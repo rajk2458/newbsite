@@ -4,6 +4,15 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6),lt=d
 (()=>{let t;try{t=localStorage.getItem('cv-theme')}catch{}document.documentElement.dataset.theme=t||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light')})();
 const setTheme=t=>{if(t=='toggle')t=document.documentElement.dataset.theme=='dark'?'light':'dark';document.documentElement.dataset.theme=t;try{localStorage.setItem('cv-theme',t)}catch{}};
 let idb,db,view='dash',sel='',q={};
+
+let cvUser=null;
+let cvSyncTimer=null;
+let cvSyncBusy=false;
+let cvSyncAgain=false;
+let cvCloudReady=false;
+
+const cvClient=()=>window.supabaseClient;
+const cvUserKey=()=>cvUser?.id||'guest';
 const open=()=>new Promise((r,j)=>{const w=setTimeout(()=>j(new Error('IndexedDB timed out')),4000);const o=indexedDB.open('codevault',1);o.onupgradeneeded=()=>o.result.createObjectStore('d');o.onsuccess=()=>{clearTimeout(w);r(o.result)};o.onerror=()=>{clearTimeout(w);j(o.error)};o.onblocked=()=>{clearTimeout(w);j(new Error('IndexedDB blocked'))}});
 const tx=(m,f)=>new Promise((r,j)=>{const t=idb.transaction('d',m),q=f(t.objectStore('d'));t.oncomplete=()=>r(q&&q.result);t.onerror=()=>j(t.error)});
 const get=k=>tx('readonly',s=>s.get(k)),put=(k,v)=>tx('readwrite',s=>s.put(v,k)),del=k=>tx('readwrite',s=>s.delete(k));
