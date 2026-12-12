@@ -1,6 +1,17 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><title>CodeVault</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%278%27 fill=%27%236d5efc%27/%3E%3Cpath d=%27M16 6l8 10-8 10-8-10z%27 fill=%27white%27/%3E%3C/svg%3E">
 <meta name="claude:search" content="CodeVault is a personal coding knowledge hub for a student. Save code snippets, topic-wise notes, screenshots, tasks, flashcards with spaced revision, problem tracking, projects and a mistake journal, with global search. Dark and light themes, Notion/Linear-style dashboard.">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"> 
+<!-- CodeVault PWA Configuration -->
+<link rel="manifest" href="/manifest.json">
+
+<meta name="theme-color" content="#0F1419">
+
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+
+<link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png">
+
+<link rel="apple-touch-icon" href="/icon-192.png">
+ 
 <style>
 :root{--bg:#f5f5f9;--cd:#fff;--bd:#e4e4ee;--tx:#1c1c28;--mu:#6c6c82;--ac:#6d5efc;--code:#f0f0f7;--k:#6d5efc;--sh:0 1px 2px rgba(20,20,40,.05),0 6px 20px rgba(20,20,40,.04);color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#16161c;--cd:#1e1e27;--bd:#2c2c3a;--tx:#ececf3;--mu:#9393a8;--ac:#8b7bff;--code:#14141b;--k:#a99dff;--sh:0 1px 2px rgba(0,0,0,.3);color-scheme:dark}}
