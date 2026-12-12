@@ -1,0 +1,30 @@
+{
+  "background_color": "#0f1419",
+  "dir": "ltr",
+  "display": "standalone",
+  "name": "newbsite-five.vercel",
+  "orientation": "portrait",
+  "scope": "/",
+  "short_name": "newbsite-five.vercel",
+  "start_url": "/",
+  "theme_color": "#0f1419",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,&lt;svg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27&gt;&lt;rect width=%2732%27 height=%2732%27 rx=%278%27 fill=%27%236d5efc%27/&gt;&lt;path d=%27M16 6l8 10-8 10-8-10z%27 fill=%27white%27/&gt;&lt;/svg&gt;",
+      "isSquare": false,
+      "isPng": false,
+      "isWebp": false,
+      "isJpg": false,
+      "width": 0,
+      "is512x512": false,
+      "is256x256": false,
+      "is192x192": false
+    }
+  ],
+  "id": "codevault",
+  "description": "Your personal coding companion. Store, organize and access your programming notes and code snippets.",
+  "lang": "en",
+  "categories": [
+    "education"
+  ]
+}
