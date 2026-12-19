@@ -49,7 +49,7 @@ card:{n:'Flashcards',s:'flashcard',i:'↻',rev:1,flt:['status'],f:[['front','Que
 problem:{n:'Problem Tracker',s:'problem',i:'⚑',def:()=>({date:today()}),flt:['platform','diff','solved'],f:[['title','Problem name','text'],['link','Problem link','url'],['platform','Platform','select',['Codeforces','CodeChef','LeetCode','Other']],['diff','Difficulty','select',['Easy','Medium','Hard']],['topic','Topic','text'],['date','Date solved','date'],['solved','Solved','bool'],['lang','Language','select',L],['code','Solution code','code'],['expl','Personal explanation','area'],['mist','Mistakes made','area']]},
 project:{n:'Projects',s:'project',i:'❖',flt:['status'],f:[['title','Title','text'],['status','Status','select',['Idea','In progress','Completed','On hold']],['desc','Description','area'],['stack','Tech stack','tags'],['github','GitHub link','url'],['demo','Live demo link','url'],['milestones','Milestones (one per line)','area'],['notes','Development notes','area'],['img','Images','imgs']]},
 mistake:{n:'My Coding Mistakes',s:'mistake',i:'⚠',f:[['title','Title','text'],['topic','Related topic','topic'],['lang','Language','select',L],['wrong','Incorrect code','code'],['fixed','Corrected code','code'],['expl','Error explanation','area'],['why','Why I made it','area'],['avoid','How to avoid it next time','area']]}};
-const NAV=[['dash','Dashboard','◧'],...['note','code','shot','task','card','problem','project'].map(k=>[k,E[k].n,E[k].i]),['chat','AI Companion','✦'],['mem','Memory','◉'],['plat','Coding Profiles','🏆'],['search','Global Search','⌕'],['set','Settings','⚙']];
+const NAV=[['dash','Dashboard','◧'],...['note','code','shot','task','card','problem','project'].map(k=>[k,E[k].n,E[k].i]),['video','Video Vault','▷'],['chat','AI Companion','✦'],['mem','Memory','◉'],['plat','Coding Profiles','🏆'],['search','Global Search','⌕'],['set','Settings','⚙']];
 E.mem={n:'Memory',s:'memory',i:'◉',flt:['cat'],f:[['text','Memory','area'],['cat','Category','select',['Personal','Knowledge','Conversation','Learning progress']],['tags','Tags','tags'],['src','Source conversation','text'],['when','Date','date']]};delete E.mistake;const tt=(k,x)=>x[E[k].f[0][0]]||'Untitled',P=t=>{const p=t.parent&&db.topic.find(x=>x.id==t.parent);return p?P(p)+' › '+t.name:t.name},paths=()=>db.topic.map(P).sort(),inT=x=>!sel||x.topic==sel||(x.topic||'').startsWith(sel+' › ');
 const Q=k=>q[k]||(q[k]={o:'new'}),txt=x=>Object.values(x).flat().join(' ').toLowerCase();
 const commit=()=>{const t=today();if(!db.days.includes(t))db.days.push(t);save();render()};
@@ -185,7 +185,127 @@ function chatOld(){const c=db.chat.find(x=>x.id==cur),ms=(c?c.msgs:[]).map(g=>`<
 const memV=()=>`<p class="mu">${db.mem.length} memories. The companion saves only durable facts. Edit or delete anything here; deleted memories are never used again.</p>`+listV('mem')+'<br><button class="b g" data-a="clrmem">Clear all memories</button> <button class="b g" data-a="clrchat">Clear all chats</button>';
 function openFS(b){closeM();const o=document.createElement('div');o.className='fs';o.innerHTML=`<div class="fb"><button class="b g" data-a="fsz">⛶ Full screen</button><button class="b" data-a="fsx">✕ Close</button></div><div class="fw"><img data-b="${b}"></div>`;document.body.append(o);hyd();$('img',o).onclick=function(){this.classList.toggle('z')}}
 document.addEventListener('change',async e=>{const t=e.target;if(t.id!='pp'||!t.files[0])return;const f=t.files[0];if(!f.type.startsWith('image/'))return toast('Please choose an image');try{const id=uid();await put('b:'+id,f);if(db.profile.photo)del('b:'+db.profile.photo);db.profile.photo=id;toast('Photo updated');commit()}catch{toast('Could not save the photo')}});
-function render(){if(!db)return;const p=db.profile;$('#me').innerHTML=`${avatar(34)}<div><b>${h(p.name)}</b><div class="mu">${h(p.college)} · ${h(p.prog)}</div></div>`;const m=$('#mn');m.innerHTML=({note:noteV,task:taskV,card:revV,search:srchV,set:setV,plat:platV,chat:chatV,mem:memV}[view]||(E[view]?()=>(view=='problem'?progHTML():'')+listV(view):dashV))();document.querySelectorAll('.nv').forEach(a=>a.classList.toggle('on',a.dataset.v==view));$('#sb').classList.remove('open');fillLst();hyd();if(view=='chat'){const o=$('#ms');if(o)o.scrollTop=o.scrollHeight}}
+/* ================= Video Vault: personal video bookmarks =================
+   Stored ONLY in this browser's localStorage under its own key.
+   It is independent of `db`, IndexedDB and Supabase, so nothing existing is touched. */
+const VV_KEY='cv-video-vault-v1',
+VV_CATS=['C','C++','DSA','AI/ML','Web Development','Projects','Competitive Programming','Motivation','Other'],
+VV_ST=['To Watch','Watched'],
+VV_HUE={'C':212,'C++':262,'DSA':160,'AI/ML':320,'Web Development':28,'Projects':190,'Competitive Programming':350,'Motivation':45,'Other':230};
+let vvData=null,vvFresh='';
+const vvq={s:'',cat:'',st:'',o:'new'};
+
+/* Normalise one saved entry; returns null for anything unusable. */
+function vvClean(x){
+ if(!x||typeof x!=='object')return null;
+ const title=String(x.title??'').trim().slice(0,160),url=String(x.url??'').trim().slice(0,2000);
+ if(!title&&!url)return null;
+ const tags=(Array.isArray(x.tags)?x.tags:[]).map(g=>String(g).trim().replace(/^#+/,'').slice(0,30)).filter(Boolean).slice(0,12),at=Number(x.at);
+ return{id:String(x.id||uid()),title:title||url,url,desc:String(x.desc??'').trim().slice(0,2000),cat:VV_CATS.includes(x.cat)?x.cat:'Other',tags,status:x.status==='Watched'?'Watched':'To Watch',at:Number.isFinite(at)&&at>0?at:Date.now()}}
+
+/* Load from localStorage safely. Invalid JSON is backed up (never silently destroyed) and ignored. */
+function vvLoad(force){
+ if(vvData&&!force)return vvData;
+ let raw=null,ok=true;
+ try{raw=localStorage.getItem(VV_KEY)}catch{ok=false}
+ if(!ok&&vvData)return vvData;
+ let a=[];
+ if(raw){try{const p=JSON.parse(raw);if(!Array.isArray(p))throw 0;a=p.map(vvClean).filter(Boolean)}catch{try{if(!localStorage.getItem(VV_KEY+'-corrupt'))localStorage.setItem(VV_KEY+'-corrupt',raw)}catch{}a=[]}}
+ const seen=new Set();a=a.filter(x=>!seen.has(x.id)&&seen.add(x.id));
+ return vvData=a}
+function vvSave(){try{localStorage.setItem(VV_KEY,JSON.stringify(vvData));return true}catch{toast('Could not save: browser storage is full or blocked');return false}}
+
+/* URL helpers: only http(s) links are ever opened. */
+function vvUrl(u){u=String(u||'').trim();if(!u)return'';if(!/^[a-z][a-z0-9+.-]*:/i.test(u))u='https://'+u;try{const x=new URL(u);return/^https?:$/.test(x.protocol)&&x.hostname.includes('.')?x.href:''}catch{return''}}
+function vvHost(u){try{return new URL(u).hostname.replace(/^www\./,'')}catch{return''}}
+function vvYt(u){try{const x=new URL(u),H=x.hostname.replace(/^www\.|^m\./,'');let id='';
+ if(H==='youtu.be')id=x.pathname.slice(1).split('/')[0];
+ else if(H==='youtube.com'||H==='music.youtube.com'){if(x.pathname==='/watch')id=x.searchParams.get('v')||'';else{const m=x.pathname.match(/^\/(?:shorts|embed|live|v)\/([^/?]+)/);id=m?m[1]:''}}
+ return/^[\w-]{11}$/.test(id)?id:''}catch{return''}}
+
+/* Search (title, description/purpose, tags) + category + status filters + sorting. */
+function vvFiltered(){
+ const s=vvq.s.trim().toLowerCase().replace(/^#/,'');
+ const a=vvLoad().filter(x=>(!vvq.cat||x.cat===vvq.cat)&&(!vvq.st||x.status===vvq.st)&&(!s||[x.title,x.desc,x.tags.join(' ')].join(' ').toLowerCase().includes(s)));
+ return a.sort(vvq.o==='old'?(x,y)=>x.at-y.at:vvq.o==='az'?(x,y)=>x.title.localeCompare(y.title):(x,y)=>y.at-x.at)}
+
+const vvStatsHTML=()=>{const a=vvLoad(),w=a.filter(x=>x.status==='Watched').length;return[['Videos saved',a.length],['To watch',a.length-w],['Watched',w]].map(([l,v])=>`<div class="c st"><small>${l}</small><b>${v}</b></div>`).join('')};
+const vvSegHTML=()=>[['','All'],['To Watch','To Watch'],['Watched','Watched']].map(([v,l])=>`<button class="${vvq.st===v?'on':''}" data-vv="st" data-v="${h(v)}">${l}</button>`).join('');
+const vvChipsHTML=()=>{const a=vvLoad();return[['','All',a.length],...VV_CATS.map(c=>[c,c,a.filter(x=>x.cat===c).length])].map(([v,l,n])=>`<button class="vv-chip ${vvq.cat===v?'on':''}" data-vv="cat" data-v="${h(v)}">${h(l)} <i>${n}</i></button>`).join('')};
+
+function vvCard(x,i){
+ const hue=VV_HUE[x.cat]??230,w=x.status==='Watched',link=vvUrl(x.url),yt=vvYt(link),host=vvHost(link),a=`data-vid="${h(x.id)}"`,
+ when=new Date(x.at).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'});
+ return `<article class="vv-card ${w?'is-w':''} ${x.id===vvFresh?'vv-fresh':''}" style="--vh:${hue};--vh2:${(hue+40)%360};--i:${Math.min(i,12)}">
+<div class="vv-th">${yt?`<img class="vv-img" src="https://i.ytimg.com/vi/${yt}/mqdefault.jpg" alt="" loading="lazy" referrerpolicy="no-referrer">`:''}<span class="vv-sh"></span><span class="vv-play"></span><span class="vv-cat">${h(x.cat)}</span><span class="vv-badge ${w?'w':''}">${w?'✓ Watched':'To Watch'}</span>${host?`<span class="vv-host">${h(host)}</span>`:''}</div>
+<div class="vv-bd"><div><h3>${h(x.title)}</h3><div class="mu" style="margin-top:2px">Saved ${h(when)}</div></div>${x.desc?`<div class="vv-why" data-vv="exp" title="Click to expand"><b>Why I saved it</b><p>${h(x.desc)}</p></div>`:''}${x.tags.length?`<div class="vv-tags">${x.tags.map(g=>`<span class="ch tg">#${h(g)}</span>`).join('')}</div>`:''}</div>
+<div class="vv-ft">${link?`<a class="vv-watch" href="${h(link)}" target="_blank" rel="noopener noreferrer">▶ Watch Video</a>`:`<span class="vv-watch off">No valid link saved</span>`}
+<div class="vv-rowb"><button class="vv-tg ${w?'on':''}" role="switch" aria-checked="${w}" data-vv="toggle" ${a} title="Mark as ${w?'To Watch':'Watched'}"><span class="k"></span>${w?'Watched':'To Watch'}</button><span class="vv-acts"><button class="ib" data-vv="edit" ${a}>✎ Edit</button><button class="ib vv-del" data-vv="del" ${a}>🗑 Delete</button></span></div></div></article>`}
+
+function vvListHTML(){
+ const all=vvLoad(),a=vvFiltered();
+ if(!all.length)return `<div class="vv-empty"><div class="ic"></div><h2>Your Video Vault is empty</h2><p>Save the tutorials, lectures and talks you don't want to lose, and write down why each one matters to you.</p><button class="b vv-new" data-vv="new"><span>＋</span> Save your first video</button></div>`;
+ if(!a.length)return `<div class="vv-empty"><div class="ic s">⌕</div><h2>No videos match</h2><p>Try a different search or clear the filters.</p><button class="b g" data-vv="reset">Clear filters</button></div>`;
+ const out=a.map(vvCard).join('');vvFresh='';return out}
+
+/* Refresh only the dynamic parts, so the search box keeps focus while typing. */
+function vvRefresh(){
+ const l=$('#vv-list');if(!l)return;
+ l.classList.remove('vv-anim');l.innerHTML=vvListHTML();
+ const s=$('#vv-stats'),g=$('#vv-seg'),c=$('#vv-chips'),x=$('.vv-x');
+ if(s)s.innerHTML=vvStatsHTML();if(g)g.innerHTML=vvSegHTML();if(c)c.innerHTML=vvChipsHTML();if(x)x.hidden=!vvq.s}
+
+function videoV(){
+ vvLoad(true);
+ return `<div class="hero vv-hero"><div><div class="mu">Personal video bookmark library</div><h1>Video Vault</h1><p>Save the videos worth learning from, with a note on why you saved each one.</p></div><button class="b vv-new" data-vv="new"><span>＋</span> Save New Video</button></div>
+<div class="stats vv-stats" id="vv-stats">${vvStatsHTML()}</div>
+<div class="vv-ctl"><div class="vv-search"><span>⌕</span><input id="vv-q" data-vq="s" aria-label="Search videos" placeholder="Search by title, purpose or tags…" value="${h(vvq.s)}" autocomplete="off"><button class="ib vv-x" data-vv="clearq" aria-label="Clear search" ${vvq.s?'':'hidden'}>✕</button></div><div class="vv-seg" id="vv-seg">${vvSegHTML()}</div><select data-vq="o" aria-label="Sort videos">${[['new','Recently added'],['old','Oldest first'],['az','Title A–Z']].map(([v,l])=>`<option value="${v}" ${vvq.o===v?'selected':''}>${l}</option>`).join('')}</select></div>
+<div class="vv-chips" id="vv-chips">${vvChipsHTML()}</div>
+<div class="vv-grid vv-anim" id="vv-list">${vvListHTML()}</div>`}
+
+/* Add / edit form */
+function vvForm(it){
+ const v=it||{title:'',url:'',desc:'',cat:'DSA',tags:[],status:'To Watch'};
+ const m=modal(`<h3 style="margin-bottom:4px">${it?'Edit video':'Save New Video'}</h3><p style="margin:0 0 14px">Keep a link together with why it matters to you.</p>
+<label class="fl"><span>Video Title *</span><input id="vv-t" maxlength="160" placeholder="e.g. Pointers in C, full explanation" value="${h(v.title)}"></label>
+<label class="fl"><span>Video URL *</span><input id="vv-u" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://www.youtube.com/watch?v=…" value="${h(v.url)}"></label>
+<label class="fl"><span>Description / Purpose</span><textarea id="vv-d" rows="4" maxlength="2000" placeholder="Why did you save this video, and what do you want to learn from it?">${h(v.desc)}</textarea></label>
+<div class="vv-fr"><label class="fl"><span>Category</span><select id="vv-c">${VV_CATS.map(c=>`<option ${c===v.cat?'selected':''}>${h(c)}</option>`).join('')}</select></label><label class="fl"><span>Status</span><select id="vv-s">${VV_ST.map(s=>`<option ${s===v.status?'selected':''}>${s}</option>`).join('')}</select></label></div>
+<label class="fl"><span>Tags (optional, comma separated)</span><input id="vv-g" placeholder="pointers, memory, interview" value="${h(v.tags.join(', '))}"></label>
+<div class="vv-err" id="vv-err" role="alert"></div>
+<div class="ft"><button class="b g" data-a="cl">Cancel</button><button class="b" id="vv-sv">${it?'Save changes':'Save video'}</button></div>`);
+ const err=t=>{$('#vv-err',m).textContent=t};
+ const go=()=>{
+  const title=$('#vv-t',m).value.trim(),url=vvUrl($('#vv-u',m).value);
+  if(!title){err('Please enter a video title.');$('#vv-t',m).focus();return}
+  if(!url){err('Please enter a valid video link, for example https://www.youtube.com/watch?v=…');$('#vv-u',m).focus();return}
+  const tags=[...new Set($('#vv-g',m).value.split(',').map(s=>s.trim().replace(/^#+/,'').slice(0,30)).filter(Boolean))].slice(0,12);
+  const f={title,url,desc:$('#vv-d',m).value.trim(),cat:VV_CATS.includes($('#vv-c',m).value)?$('#vv-c',m).value:'Other',status:$('#vv-s',m).value==='Watched'?'Watched':'To Watch',tags};
+  vvLoad();
+  if(it){const cur=vvData.find(y=>y.id===it.id);if(cur)Object.assign(cur,f);else vvData.unshift({...it,...f})}
+  else{const n={id:uid(),at:Date.now(),...f};vvData.unshift(n);vvFresh=n.id;vvq.s='';vvq.cat='';vvq.st='';const q=$('#vv-q');if(q)q.value=''}
+  const ok=vvSave();closeM();if(ok)toast(it?'Video updated':'Video saved');vvRefresh()};
+ $('#vv-sv',m).onclick=go;
+ m.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();go()}});
+ setTimeout(()=>{try{$('#vv-t',m).focus()}catch{}},30)}
+
+document.addEventListener('click',ev=>{
+ const t=ev.target.closest('[data-vv]');if(!t)return;
+ const d=t.dataset,a=d.vv,id=d.vid,it=id?vvLoad().find(x=>x.id===id):null;
+ if(a==='new')vvForm(null);
+ else if(a==='edit'&&it)vvForm(it);
+ else if(a==='del'&&it)ask(`Delete “${it.title}”? This can't be undone.`,()=>{vvData=vvLoad().filter(x=>x.id!==id);vvSave();toast('Video deleted');vvRefresh()});
+ else if(a==='toggle'&&it){it.status=it.status==='Watched'?'To Watch':'Watched';vvSave();toast(it.status==='Watched'?'Marked as watched':'Moved back to To Watch');vvRefresh()}
+ else if(a==='exp')t.classList.toggle('open');
+ else if(a==='cat'){vvq.cat=d.v||'';vvRefresh()}
+ else if(a==='st'){vvq.st=d.v||'';vvRefresh()}
+ else if(a==='clearq'){vvq.s='';const q=$('#vv-q');if(q){q.value='';q.focus()}vvRefresh()}
+ else if(a==='reset'){vvq.s='';vvq.cat='';vvq.st='';const q=$('#vv-q');if(q)q.value='';vvRefresh()}});
+document.addEventListener('input',e=>{const t=e.target,k=t&&t.dataset&&t.dataset.vq;if(!k)return;vvq[k]=t.value;vvRefresh()});
+/* If a YouTube thumbnail cannot load (offline, removed video), fall back to the gradient. */
+document.addEventListener('error',e=>{const t=e.target;if(t&&t.tagName==='IMG'&&t.classList.contains('vv-img'))t.remove()},true);
+
+function render(){if(!db)return;const p=db.profile;$('#me').innerHTML=`${avatar(34)}<div><b>${h(p.name)}</b><div class="mu">${h(p.college)} · ${h(p.prog)}</div></div>`;const m=$('#mn');m.innerHTML=({note:noteV,task:taskV,card:revV,search:srchV,set:setV,plat:platV,chat:chatV,mem:memV,video:videoV}[view]||(E[view]?()=>(view=='problem'?progHTML():'')+listV(view):dashV))();document.querySelectorAll('.nv').forEach(a=>a.classList.toggle('on',a.dataset.v==view));$('#sb').classList.remove('open');fillLst();hyd();if(view=='chat'){const o=$('#ms');if(o)o.scrollTop=o.scrollHeight}}
 const DEF=()=>({...Object.fromEntries(Object.keys(E).map(k=>[k,[]])),topic:[],plat:{},chat:[],persona:'auto',profile:{name:'Raj',college:'IIT Jammu',prog:'BSPA'},days:[]});
 const ST0={'C Language':['Pointers','Structures','Functions','Recursion','Dynamic Memory Allocation'],'C++':['Functions','Arrays','Strings','STL'],DSA:['Sorting','Searching','Linked Lists','Trees','Graphs']};
 document.addEventListener('click',async ev=>{const t=ev.target.closest('[data-a]');if(!t)return;const d=t.dataset,a=d.a,k=d.k,it=k&&d.id?db[k].find(x=>x.id==d.id):null;
