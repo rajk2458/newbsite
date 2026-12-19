@@ -115,7 +115,10 @@ a.st{color:inherit;text-decoration:none;display:block}a.st:hover{border-color:va
 @media(max-width:860px){.vv-grid{grid-template-columns:1fr}.vv-seg{width:100%}.vv-seg button{flex:1}.vv-ctl select{flex:1}}
 @media(max-width:520px){.vv-fr{grid-template-columns:1fr}.vv-hero .vv-new{width:100%}}
 @media(prefers-reduced-motion:reduce){.vv-grid.vv-anim .vv-card,.vv-card.vv-fresh,.vv-empty .ic{animation:none}.vv-card,.vv-img,.vv-play{transition:none}}
-</style><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script></head><body><div id="app"><p style="padding:40px">Loading your vault…</p></div>
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@600;700&display=swap">
+<link rel="stylesheet" href="premium.css?v=1">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script></head><body><div id="app"><p style="padding:40px">Loading your vault…</p></div>
 <script>
 function fail(m){var a=document.getElementById('app');if(a&&a.textContent.indexOf('Loading your vault')>-1)a.innerHTML='<div style="padding:30px;font:15px system-ui,sans-serif;max-width:560px"><h3>CodeVault could not start</h3><p style="color:#c62828">'+String(m).replace(/</g,'&lt;')+'</p><p>Use a normal (non-private) browser tab, then retry.</p><button onclick="try{indexedDB.deleteDatabase(\'codevault\')}catch(e){}try{localStorage.removeItem(\'cv-fallback\')}catch(e){}location.reload()">Reset local data and retry</button></div>'}
 addEventListener('error',function(e){fail(e.message)});addEventListener('unhandledrejection',function(e){fail((e.reason&&e.reason.message)||e.reason)});setTimeout(function(){fail(window.__cvOk?'Startup took too long (browser storage may be blocked).':'app.js did not run. It is missing or incomplete: re-upload public/app.js (about 60 KB) and public/index.html.')},9000);
